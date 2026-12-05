@@ -50,6 +50,7 @@ func main() {
 	systray.Run(func() {
 		systray.SetTooltip("RH-Gitea 仓库服务后台 / Gitea Service Tray")
 
+		autostartOn = isAutostartEnabled()
 		itemStart = systray.AddMenuItem("▶  启动服务 Start", "")
 		itemStop = systray.AddMenuItem("■  停止服务 Stop", "")
 		itemRestart := systray.AddMenuItem("⟳  重启服务 Restart", "")
@@ -57,8 +58,7 @@ func main() {
 		itemWeb := systray.AddMenuItem("🌐  打开管理页面 Open Web", "")
 		itemLog := systray.AddMenuItem("📄  打开日志 Open Log", "")
 		systray.AddSeparator()
-		itemAuto := systray.AddMenuItemCheckbox("开机自启 Autostart", "", isAutostartEnabled())
-		autostartOn = isAutostartEnabled()
+		itemAuto := systray.AddMenuItem(autostartLabel(), "")
 		systray.AddSeparator()
 		itemSettings := systray.AddMenuItem("⚙  设置 Settings", "")
 		itemAbout := systray.AddMenuItem("ℹ  关于 About", "")
@@ -84,16 +84,14 @@ func main() {
 		go listen(itemLog, func() { openLogFile() })
 		go listen(itemAuto, func() {
 			want := !autostartOn
+			logTray("autostart: click, toggling to %v (before=%v)", want, autostartOn)
 			if err := setAutostartEnabled(want); err != nil {
 				notifyError("设置开机自启失败 Autostart failed", err)
 				return
 			}
 			autostartOn = want
-			if want {
-				itemAuto.Check()
-			} else {
-				itemAuto.Uncheck()
-			}
+			itemAuto.SetTitle(autostartLabel())
+			logTray("autostart: toggled to %v", autostartOn)
 		})
 		go listen(itemSettings, func() { openSettings() })
 		go listen(itemAbout, func() {
@@ -210,6 +208,14 @@ func tooltipText(v bool) string {
 		return "RH-Gitea 仓库服务后台 / Gitea Service Tray: 运行中 Running  " + baseHost()
 	}
 	return "RH-Gitea 仓库服务后台 / Gitea Service Tray: 已停止 Stopped"
+}
+
+// autostartLabel 自启菜单标题,直接反映当前状态(替代不可靠的 checkbox)。
+func autostartLabel() string {
+	if autostartOn {
+		return "✓ 开机自启已开启 Autostart: ON"
+	}
+	return "✗ 开机自启已关闭 Autostart: OFF"
 }
 
 // flashTitle 短暂显示提示信息,3 秒后恢复为当前状态标题。
