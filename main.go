@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"sync"
 	"time"
@@ -19,6 +20,9 @@ const (
 	trayLog   = `D:\git\log\rh-tray.log`
 )
 
+// version 通过 ldflags 在构建时注入,缺省为 dev。
+var version = "dev"
+
 var (
 	statusMu sync.Mutex
 	running  bool
@@ -33,7 +37,7 @@ var (
 
 func main() {
 	exePath, _ = os.Executable()
-	logTray("main: boot, selftest=%v", func() string { if len(os.Args) > 1 { return os.Args[1] }; return "" }())
+	logTray("main: boot, version=%s, selftest=%v", version, func() string { if len(os.Args) > 1 { return os.Args[1] }; return "" }())
 	iconGreen = buildIcon(true)
 	iconGray = buildIcon(false)
 
@@ -41,52 +45,54 @@ func main() {
 	lastState, _ := healthOK()
 	if !lastState {
 		if err := startGitea(); err != nil {
-			notifyError("gitea 启动失败", err)
+			notifyError("gitea 启动失败 Start failed", err)
 		}
 		lastState = true
 	}
 
 	systray.Run(func() {
-		systray.SetTooltip("RH-Gitea 仓库服务后台")
+		systray.SetTooltip("RH-Gitea 仓库服务后台 / Gitea Service Tray")
 
-		itemStart = systray.AddMenuItem("▶  启动服务", "")
-		itemStop = systray.AddMenuItem("■  停止服务", "")
-		itemRestart := systray.AddMenuItem("⟳  重启服务", "")
+		itemStart = systray.AddMenuItem("▶  启动服务 Start", "")
+		itemStop = systray.AddMenuItem("■  停止服务 Stop", "")
+		itemRestart := systray.AddMenuItem("⟳  重启服务 Restart", "")
 		systray.AddSeparator()
-		itemWeb := systray.AddMenuItem("🌐  打开管理页面", "")
-		itemLog := systray.AddMenuItem("📄  打开日志", "")
+		itemWeb := systray.AddMenuItem("🌐  打开管理页面 Open Web", "")
+		itemLog := systray.AddMenuItem("📄  打开日志 Open Log", "")
 		systray.AddSeparator()
-		itemAuto := systray.AddMenuItemCheckbox("开机自启", "", isAutostartEnabled())
+		itemAuto := systray.AddMenuItemCheckbox("开机自启 Autostart", "", isAutostartEnabled())
 		systray.AddSeparator()
-		itemAbout := systray.AddMenuItem("ℹ  关于", "")
-		itemQuit := systray.AddMenuItem("退出", "")
+		itemAbout := systray.AddMenuItem("ℹ  关于 About", "")
+		itemQuit := systray.AddMenuItem("退出 Quit", "")
 
 		// systray v1.2.2 通过 ClickedCh 通知菜单点击。
 		go listen(itemStart, func() {
 			if err := startGitea(); err != nil {
-				notifyError("启动失败", err)
+				notifyError("启动失败 Start failed", err)
 			}
 		})
 		go listen(itemStop, func() {
 			if err := stopGitea(); err != nil {
-				notifyError("停止失败", err)
+				notifyError("停止失败 Stop failed", err)
 			}
 		})
 		go listen(itemRestart, func() {
 			if err := restartGitea(); err != nil {
-				notifyError("重启失败", err)
+				notifyError("重启失败 Restart failed", err)
 			}
 		})
 		go listen(itemWeb, func() { openWeb() })
 		go listen(itemLog, func() { openLogFile() })
 		go listen(itemAuto, func() {
 			if err := setAutostartEnabled(!itemAuto.Checked()); err != nil {
-				notifyError("设置开机自启失败", err)
+				notifyError("设置开机自启失败 Autostart failed", err)
 			} else {
 				itemAuto.Check()
 			}
 		})
-		go listen(itemAbout, func() { openWeb() })
+		go listen(itemAbout, func() {
+			flashTitle(fmt.Sprintf("RH-GiteaTray v%s", version))
+		})
 		go listen(itemQuit, func() { systray.Quit() })
 
 		// 自检模式:验证启停闭环后自动退出(运维排障用)。
@@ -94,11 +100,11 @@ func main() {
 			go func() {
 				time.Sleep(1500 * time.Millisecond)
 				if err := stopGitea(); err != nil {
-					notifyError("自检:停止失败", err)
+					notifyError("自检:停止失败 Selftest: stop failed", err)
 				}
 				time.Sleep(1200 * time.Millisecond)
 				if err := startGitea(); err != nil {
-					notifyError("自检:启动失败", err)
+					notifyError("自检:启动失败 Selftest: start failed", err)
 				}
 				time.Sleep(1200 * time.Millisecond)
 				systray.Quit()
@@ -112,9 +118,9 @@ func main() {
 				if ok != lastState {
 					lastState = ok
 					if ok {
-						flashTitle("gitea 已启动")
+						flashTitle("gitea 已启动 Started")
 					} else {
-						flashTitle("gitea 已停止")
+						flashTitle("gitea 已停止 Stopped")
 					}
 				}
 				updateState(ok)
@@ -160,16 +166,16 @@ func iconFor(v bool) []byte {
 
 func titleText(v bool) string {
 	if v {
-		return "RH-Gitea: ● 运行中  http://127.0.0.1:3000"
+		return "RH-Gitea: ● 运行中 Running  http://127.0.0.1:3000"
 	}
-	return "RH-Gitea: ○ 已停止"
+	return "RH-Gitea: ○ 已停止 Stopped"
 }
 
 func tooltipText(v bool) string {
 	if v {
-		return "RH-Gitea 仓库服务后台:运行中 http://127.0.0.1:3000"
+		return "RH-Gitea 仓库服务后台 / Gitea Service Tray: 运行中 Running  http://127.0.0.1:3000"
 	}
-	return "RH-Gitea 仓库服务后台:已停止"
+	return "RH-Gitea 仓库服务后台 / Gitea Service Tray: 已停止 Stopped"
 }
 
 // flashTitle 短暂显示提示信息,3 秒后恢复为当前状态标题。
