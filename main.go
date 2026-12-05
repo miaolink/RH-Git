@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"sync"
 	"time"
@@ -20,12 +19,19 @@ var (
 	iconGray  []byte
 	exePath   string
 
-	itemStart *systray.MenuItem
-	itemStop  *systray.MenuItem
+	// 菜单项提升为包级变量,便于语言切换后统一刷新标题。
+	itemStart   *systray.MenuItem
+	itemStop    *systray.MenuItem
+	itemRestart *systray.MenuItem
+	itemWeb     *systray.MenuItem
+	itemLog     *systray.MenuItem
+	itemAuto    *systray.MenuItem
+	itemSettings *systray.MenuItem
+	itemAbout   *systray.MenuItem
+	itemQuit    *systray.MenuItem
 )
 
-// autostartOn 开机自启的期望状态(不依赖菜单项被点击后自动翻转的 Checked)。
-// systray 在 Windows 上点击复选项后 Checked() 会立即翻转,因此必须自己跟踪。
+// autostartOn 开机自启状态(菜单标题实时反映,点击切换)。
 var autostartOn bool
 
 // cfg 运行时配置,来自 config.json(设置界面可改)。
@@ -34,7 +40,11 @@ var cfg AppConfig
 func main() {
 	exePath, _ = os.Executable()
 	cfg = loadConfig()
-	logTray("main: boot, version=%s, cfg=%+v, selftest=%v", version, cfg, func() string { if len(os.Args) > 1 { return os.Args[1] }; return "" }())
+	langSetting = cfg.Language
+	if langSetting != "zh" && langSetting != "en" {
+		langSetting = detectLang()
+	}
+	logTray("main: boot, version=%s, lang=%s, cfg=%+v", version, langSetting, cfg)
 	iconGreen = buildIcon(true)
 	iconGray = buildIcon(false)
 
@@ -42,42 +52,43 @@ func main() {
 	lastState, _ := healthOK()
 	if !lastState {
 		if err := startGitea(); err != nil {
-			notifyError("gitea 启动失败 Start failed", err)
+			notifyError(tErr("gitea 启动失败") + err.Error(), err)
 		}
 		lastState = true
 	}
 
-	systray.Run(func() {
-		systray.SetTooltip("RH-Gitea 仓库服务后台 / Gitea Service Tray")
+	autostartOn = isAutostartEnabled()
 
-		autostartOn = isAutostartEnabled()
-		itemStart = systray.AddMenuItem("▶  启动服务 Start", "")
-		itemStop = systray.AddMenuItem("■  停止服务 Stop", "")
-		itemRestart := systray.AddMenuItem("⟳  重启服务 Restart", "")
+	systray.Run(func() {
+		systray.SetTooltip(tTooltip())
+
+		itemStart = systray.AddMenuItem(tStart(), "")
+		itemStop = systray.AddMenuItem(tStop(), "")
+		itemRestart = systray.AddMenuItem(tRestart(), "")
 		systray.AddSeparator()
-		itemWeb := systray.AddMenuItem("🌐  打开管理页面 Open Web", "")
-		itemLog := systray.AddMenuItem("📄  打开日志 Open Log", "")
+		itemWeb = systray.AddMenuItem(tWeb(), "")
+		itemLog = systray.AddMenuItem(tLog(), "")
 		systray.AddSeparator()
-		itemAuto := systray.AddMenuItem(autostartLabel(), "")
+		itemAuto = systray.AddMenuItem(tAutostartLabel(autostartOn), "")
 		systray.AddSeparator()
-		itemSettings := systray.AddMenuItem("⚙  设置 Settings", "")
-		itemAbout := systray.AddMenuItem("ℹ  关于 About", "")
-		itemQuit := systray.AddMenuItem("退出 Quit", "")
+		itemSettings = systray.AddMenuItem(tSettings(), "")
+		itemAbout = systray.AddMenuItem(tAbout(), "")
+		itemQuit = systray.AddMenuItem(tQuit(), "")
 
 		// systray v1.2.2 通过 ClickedCh 通知菜单点击。
 		go listen(itemStart, func() {
 			if err := startGitea(); err != nil {
-				notifyError("启动失败 Start failed", err)
+				notifyError(tErr("启动失败"), err)
 			}
 		})
 		go listen(itemStop, func() {
 			if err := stopGitea(); err != nil {
-				notifyError("停止失败 Stop failed", err)
+				notifyError(tErr("停止失败"), err)
 			}
 		})
 		go listen(itemRestart, func() {
 			if err := restartGitea(); err != nil {
-				notifyError("重启失败 Restart failed", err)
+				notifyError(tErr("重启失败"), err)
 			}
 		})
 		go listen(itemWeb, func() { openWeb() })
@@ -86,16 +97,16 @@ func main() {
 			want := !autostartOn
 			logTray("autostart: click, toggling to %v (before=%v)", want, autostartOn)
 			if err := setAutostartEnabled(want); err != nil {
-				notifyError("设置开机自启失败 Autostart failed", err)
+				notifyError(tErr("设置开机自启失败"), err)
 				return
 			}
 			autostartOn = want
-			itemAuto.SetTitle(autostartLabel())
+			itemAuto.SetTitle(tAutostartLabel(autostartOn))
 			logTray("autostart: toggled to %v", autostartOn)
 		})
 		go listen(itemSettings, func() { openSettings() })
 		go listen(itemAbout, func() {
-			flashTitle(fmt.Sprintf("RH-GiteaTray v%s", version))
+			flashTitle(tAboutVersion(version))
 		})
 		go listen(itemQuit, func() { systray.Quit() })
 
@@ -104,11 +115,11 @@ func main() {
 			go func() {
 				time.Sleep(1500 * time.Millisecond)
 				if err := stopGitea(); err != nil {
-					notifyError("自检:停止失败 Selftest: stop failed", err)
+					notifyError(tErr("自检:停止失败"), err)
 				}
 				time.Sleep(1200 * time.Millisecond)
 				if err := startGitea(); err != nil {
-					notifyError("自检:启动失败 Selftest: start failed", err)
+					notifyError(tErr("自检:启动失败"), err)
 				}
 				time.Sleep(1200 * time.Millisecond)
 				systray.Quit()
@@ -122,9 +133,9 @@ func main() {
 				if ok != lastState {
 					lastState = ok
 					if ok {
-						flashTitle("gitea 已启动 Started")
+						flashTitle(tStarted())
 					} else {
-						flashTitle("gitea 已停止 Stopped")
+						flashTitle(tStopped())
 					}
 				}
 				updateState(ok)
@@ -140,6 +151,21 @@ func main() {
 func listen(item *systray.MenuItem, action func()) {
 	<-item.ClickedCh
 	action()
+}
+
+// refreshMenuLabels 语言切换后重写所有菜单标题与托盘提示。
+func refreshMenuLabels() {
+	systray.SetTooltip(tTooltip())
+	itemStart.SetTitle(tStart())
+	itemStop.SetTitle(tStop())
+	itemRestart.SetTitle(tRestart())
+	itemWeb.SetTitle(tWeb())
+	itemLog.SetTitle(tLog())
+	itemAuto.SetTitle(tAutostartLabel(autostartOn))
+	itemSettings.SetTitle(tSettings())
+	itemAbout.SetTitle(tAbout())
+	itemQuit.SetTitle(tQuit())
+	updateState(isRunning())
 }
 
 // updateState 把服务状态同步到托盘图标、标题、提示与菜单项可用性。
@@ -168,6 +194,20 @@ func iconFor(v bool) []byte {
 	return iconGray
 }
 
+func titleText(v bool) string {
+	if v {
+		return tTitleRun(baseHost())
+	}
+	return tTitleStop()
+}
+
+func tooltipText(v bool) string {
+	if v {
+		return tTooltipRun(baseHost())
+	}
+	return tTooltipStop()
+}
+
 // baseHost 从 baseURL 提取 host:port 用于标题展示。
 func baseHost() string {
 	s := cfg.BaseURL
@@ -194,28 +234,6 @@ func indexByte(s string, b byte) int {
 		}
 	}
 	return -1
-}
-
-func titleText(v bool) string {
-	if v {
-		return "RH-Gitea: ● 运行中 Running  " + baseHost()
-	}
-	return "RH-Gitea: ○ 已停止 Stopped"
-}
-
-func tooltipText(v bool) string {
-	if v {
-		return "RH-Gitea 仓库服务后台 / Gitea Service Tray: 运行中 Running  " + baseHost()
-	}
-	return "RH-Gitea 仓库服务后台 / Gitea Service Tray: 已停止 Stopped"
-}
-
-// autostartLabel 自启菜单标题,直接反映当前状态(替代不可靠的 checkbox)。
-func autostartLabel() string {
-	if autostartOn {
-		return "✓ 开机自启已开启 Autostart: ON"
-	}
-	return "✗ 开机自启已关闭 Autostart: OFF"
 }
 
 // flashTitle 短暂显示提示信息,3 秒后恢复为当前状态标题。

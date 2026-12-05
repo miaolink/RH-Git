@@ -27,8 +27,9 @@
 - gitea 工作目录(app.ini 相对路径基准)
 - 启动参数
 - 健康探测地址、管理页面地址、日志文件路径
+- **界面语言**:中文 / English 切换,保存后托盘菜单即时切换为纯中文或纯英文显示
 
-配置保存在 `%APPDATA%\RH-GiteaTray\config.json`。保存后立即生效——若 gitea 路径或探测地址有变化,托盘会自动重启服务使新配置生效。首次运行会自动生成默认配置。
+**界面语言**:托盘启动时自动检测系统语言(LANG/LC_ALL 含 zh 则中文),默认中文;可在设置页切换中/英,保存后立即生效。托盘菜单按当前语言单语显示,不再中英并列。配置保存在 `%APPDATA%\RH-GiteaTray\config.json`。保存后立即生效——若 gitea 路径或探测地址有变化,托盘会自动重启服务使新配置生效。首次运行会自动生成默认配置。
 
 ### Gitea 服务端下载
 
@@ -52,6 +53,7 @@
 | `web_url` | 菜单打开的页面地址 | `http://192.168.100.168:3000/` |
 | `log_file` | gitea 日志文件路径 | `D:\git\log\gitea.log` |
 | `tray_log` | 托盘自身日志路径 | `D:\git\log\rh-tray.log` |
+| `language` | 界面语言(zh/en,空=自动检测) | `zh` |
 
 ## 构建与运行
 
@@ -102,6 +104,7 @@ main.go      入口、托盘与菜单、状态轮询与可观性同步(图标/�
 gitea.go     HTTP 探活、进程启停(windows API 枚举 + 终止)、托盘日志
 config.go    运行时配置:JSON 持久化到 %APPDATA%,默认值回退
 settings.go  设置页:本地 HTTP 服务 + 浏览器表单,保存即生效
+ui.go        语言检测与中/英单语文案,语言切换刷新菜单
 autostart.go 开机自启注册表读写
 icon.go      程序化生成 32x32 ICO:运行中绿色实心圆 / 停止灰色空心环
 git.ico      Gitea 官方图标,经 rsrc 生成 syso 嵌入 exe(资源管理器/任务栏图标)

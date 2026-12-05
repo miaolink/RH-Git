@@ -26,6 +26,8 @@ type AppConfig struct {
 	WebURL    string `json:"web_url"`
 	LogFile   string `json:"log_file"`
 	TrayLog   string `json:"tray_log"`
+	// Language UI 语言:"zh" 中文 / "en" English;为空时自动检测系统语言。
+	Language string `json:"language"`
 }
 
 // configDir 返回配置目录(%APPDATA%\RH-GiteaTray),不存在则创建。

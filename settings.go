@@ -54,9 +54,13 @@ func openSettings() {
 
 // serveSettingsPage 渲染设置表单(当前值预填)。
 func serveSettingsPage(w http.ResponseWriter, r *http.Request, c AppConfig) {
+	langSel := c.Language
+	if langSel != "zh" && langSel != "en" {
+		langSel = detectLang()
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprint(w, `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="`+langSel+`-CN">
 <head>
 <meta charset="utf-8">
 <title>RH-GiteaTray 设置</title>
@@ -68,6 +72,7 @@ func serveSettingsPage(w http.ResponseWriter, r *http.Request, c AppConfig) {
   label { display: block; font-size: 13px; color: #555; margin: 14px 0 4px; }
   input { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid #ccd; border-radius: 6px; font-size: 13px; }
   input:focus { outline: none; border-color: #4a9; }
+  select { padding: 7px 10px; border: 1px solid #ccd; border-radius: 6px; font-size: 13px; }
   .hint { font-size: 11px; color: #999; margin-top: 3px; }
   .btns { margin-top: 22px; display: flex; gap: 10px; }
   button { padding: 8px 22px; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; }
@@ -81,38 +86,61 @@ func serveSettingsPage(w http.ResponseWriter, r *http.Request, c AppConfig) {
 </head>
 <body>
 <div class="card">
-  <h1>⚙ 设置 Settings</h1>
-  <div class="sub">RH-GiteaTray v`+version+` — 修改后点击保存,服务路径变化时会自动重启生效。</div>
+  <h1>⚙ <span data-i18n="title">设置 Settings</span></h1>
+  <div class="sub">RH-GiteaTray v`+version+` — <span data-i18n="sub">修改后点击保存,服务路径变化时会自动重启生效。</span></div>
   <form id="f">
-    <label>gitea.exe 路径 Gitea executable</label>
+    <label><span data-i18n="l_exe">gitea.exe 路径 Gitea executable</span></label>
     <input name="gitea_exe" value="`+htmlEscape(c.GiteaExe)+`" placeholder="D:\git\gitea.exe">
-    <div class="hint">Gitea 服务端可执行文件完整路径 / Full path to gitea.exe</div>
+    <div class="hint"><span data-i18n="h_exe">Gitea 服务端可执行文件完整路径 / Full path to gitea.exe</span></div>
 
-    <label>gitea 工作目录 Working directory</label>
+    <label><span data-i18n="l_dir">gitea 工作目录 Working directory</span></label>
     <input name="gitea_dir" value="`+htmlEscape(c.GiteaDir)+`" placeholder="D:\git">
-    <div class="hint">app.ini 等配置的相对路径基准 / Base dir for app.ini &amp; relative paths</div>
+    <div class="hint"><span data-i18n="h_dir">app.ini 等配置的相对路径基准 / Base dir for app.ini &amp; relative paths</span></div>
 
-    <label>启动参数 Startup args</label>
+    <label><span data-i18n="l_args">启动参数 Startup args</span></label>
     <input name="gitea_args" value="`+htmlEscape(c.GiteaArgs)+`" placeholder="web">
 
-    <label>健康探测地址 Health probe URL</label>
+    <label><span data-i18n="l_base">健康探测地址 Health probe URL</span></label>
     <input name="base_url" value="`+htmlEscape(c.BaseURL)+`" placeholder="http://127.0.0.1:3000">
-    <div class="hint">托盘用它探活判断服务真实可用性</div>
+    <div class="hint"><span data-i18n="h_base">托盘用它探活判断服务真实可用性</span></div>
 
-    <label>管理页面地址 Web UI URL</label>
+    <label><span data-i18n="l_web">管理页面地址 Web UI URL</span></label>
     <input name="web_url" value="`+htmlEscape(c.WebURL)+`" placeholder="http://192.168.100.168:3000/">
 
-    <label>日志文件路径 Log file</label>
+    <label><span data-i18n="l_log">日志文件路径 Log file</span></label>
     <input name="log_file" value="`+htmlEscape(c.LogFile)+`" placeholder="D:\git\log\gitea.log">
 
+    <label><span data-i18n="l_lang">界面语言 Interface language</span></label>
+    <select name="language">
+      <option value="zh"`+selAttr(langSel, "zh")+`>中文</option>
+      <option value="en"`+selAttr(langSel, "en")+`>English</option>
+    </select>
+    <div class="hint"><span data-i18n="h_lang">切换后重新打开设置页或重启托盘生效</span></div>
+
     <div class="btns">
-      <button type="submit" class="primary">保存 Save</button>
-      <button type="button" class="ghost" onclick="history.back()">取消 Cancel</button>
+      <button type="submit" class="primary"><span data-i18n="save">保存 Save</span></button>
+      <button type="button" class="ghost" onclick="history.back()"><span data-i18n="cancel">取消 Cancel</span></button>
     </div>
     <div id="msg"></div>
   </form>
 </div>
 <script>
+var I18N = {
+  zh: { title:"设置", sub:"修改后点击保存,服务路径变化时会自动重启生效。", l_exe:"gitea.exe 路径", h_exe:"Gitea 服务端可执行文件完整路径", l_dir:"gitea 工作目录", h_dir:"app.ini 等配置的相对路径基准", l_args:"启动参数", l_base:"健康探测地址", h_base:"托盘用它探活判断服务真实可用性", l_web:"管理页面地址", l_log:"日志文件路径", l_lang:"界面语言", h_lang:"切换后重新打开设置页或重启托盘生效", save:"保存", cancel:"取消" },
+  en: { title:"Settings", sub:"Save to apply; gitea restarts automatically if its path or probe URL changed.", l_exe:"gitea.exe path", h_exe:"Full path to gitea.exe", l_dir:"Working directory", h_dir:"Base dir for app.ini & relative paths", l_args:"Startup args", l_base:"Health probe URL", h_base:"HTTP probe against the API", l_web:"Web UI URL", l_log:"Log file path", l_lang:"Interface language", h_lang:"Reopen settings or restart tray to apply", save:"Save", cancel:"Cancel" }
+};
+function applyI18n(lang) {
+  var t = I18N[lang] || I18N.zh;
+  document.querySelectorAll('[data-i18n]').forEach(function(el) {
+    var k = el.getAttribute('data-i18n');
+    if (t[k] !== undefined) el.textContent = t[k];
+  });
+}
+var curLang = document.querySelector('select[name=language]').value;
+applyI18n(curLang);
+document.querySelector('select[name=language]').addEventListener('change', function() {
+  curLang = this.value; applyI18n(curLang);
+});
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = document.getElementById('msg');
@@ -133,6 +161,14 @@ document.getElementById('f').addEventListener('submit', async (e) => {
 </html>`)
 }
 
+// selAttr 返回 selected 属性字符串(当前值与 val 匹配时)。
+func selAttr(cur, val string) string {
+	if cur == val {
+		return " selected"
+	}
+	return ""
+}
+
 // handleSave 接收表单并持久化配置;路径变化时自动重启 gitea 使新配置生效。
 // 兼容 GET(浏览器表单)与 POST(前端 fetch)。
 func handleSave(w http.ResponseWriter, r *http.Request) {
@@ -146,6 +182,7 @@ func handleSave(w http.ResponseWriter, r *http.Request) {
 		WebURL:    q.Get("web_url"),
 		LogFile:   q.Get("log_file"),
 		TrayLog:   cfg.TrayLog,
+		Language:  q.Get("language"),
 	}
 	next.TrayLog = cfg.TrayLog
 	if next.GiteaExe == "" {
@@ -156,6 +193,9 @@ func handleSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if next.WebURL == "" {
 		next.WebURL = cfg.WebURL
+	}
+	if next.Language != "zh" && next.Language != "en" {
+		next.Language = "zh"
 	}
 
 	needRestart := giteaExeChanged(cfg, next) || cfg.BaseURL != next.BaseURL
@@ -168,6 +208,12 @@ func handleSave(w http.ResponseWriter, r *http.Request) {
 	settingsMu.Lock()
 	cfg = next
 	settingsMu.Unlock()
+
+	// 语言变化立即生效:刷新托盘菜单与提示。
+	if next.Language != lang() {
+		setLang(next.Language)
+		logTray("handleSave: 语言已切换为 %s", next.Language)
+	}
 
 	logTray("handleSave: 配置已保存, needRestart=%v", needRestart)
 	if needRestart {
