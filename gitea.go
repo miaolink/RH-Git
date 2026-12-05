@@ -16,8 +16,11 @@ import (
 
 // healthOK 通过 HTTP 探活判断 gitea 是否真正可用,比进程名更可靠。
 func healthOK() (bool, error) {
+	settingsMu.Lock()
+	base := cfg.BaseURL
+	settingsMu.Unlock()
 	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get(baseURL + "/api/v1/version")
+	resp, err := client.Get(base + "/api/v1/version")
 	if err != nil {
 		return false, nil
 	}
@@ -30,8 +33,11 @@ func startGitea() error {
 	if ok, _ := healthOK(); ok {
 		return errors.New("gitea 已在运行")
 	}
-	cmd := exec.Command(giteaExe, giteaArgs)
-	cmd.Dir = giteaDir
+	settingsMu.Lock()
+	exe, dir, args := cfg.GiteaExe, cfg.GiteaDir, cfg.GiteaArgs
+	settingsMu.Unlock()
+	cmd := exec.Command(exe, args)
+	cmd.Dir = dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("拉起进程失败: %w", err)
@@ -55,7 +61,10 @@ func startGitea() error {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	return errors.New("启动超时,请查看日志 " + logFile)
+	settingsMu.Lock()
+	logf := cfg.LogFile
+	settingsMu.Unlock()
+	return errors.New("启动超时,请查看日志 " + logf)
 }
 
 // findGiteaPIDs 枚举本机 gitea.exe 进程(可能有多个实例)。
@@ -84,13 +93,13 @@ func stopGitea() error {
 	if err != nil {
 		return err
 	}
-	logTray(fmt.Sprintf("stopGitea: found pids=%v", pids))
+	logTray("stopGitea: found pids=%v", pids)
 	if len(pids) == 0 {
 		return errors.New("gitea 未在运行")
 	}
 	for _, pid := range pids {
 		h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, pid)
-		logTray(fmt.Sprintf("stopGitea: pid=%d openErr=%v", pid, err))
+		logTray("stopGitea: pid=%d openErr=%v", pid, err)
 		if err == nil {
 			windows.TerminateProcess(h, 1)
 			windows.CloseHandle(h)
@@ -118,7 +127,10 @@ func restartGitea() error {
 func logTray(format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
 	fmt.Fprintln(os.Stderr, msg)
-	if f, err := os.OpenFile(trayLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+	settingsMu.Lock()
+	logf := cfg.TrayLog
+	settingsMu.Unlock()
+	if f, err := os.OpenFile(logf, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
 		fmt.Fprintln(f, time.Now().Format("2006-01-02 15:04:05"), msg)
 		f.Close()
 	}
@@ -131,12 +143,18 @@ func notifyError(title string, err error) {
 }
 
 func openWeb() {
-	exec.Command("cmd", "/c", "start", "", webURL).Start()
+	settingsMu.Lock()
+	u := cfg.WebURL
+	settingsMu.Unlock()
+	exec.Command("cmd", "/c", "start", "", u).Start()
 }
 
 func openLogFile() {
-	if _, err := os.Stat(logFile); err != nil {
+	settingsMu.Lock()
+	logf := cfg.LogFile
+	settingsMu.Unlock()
+	if _, err := os.Stat(logf); err != nil {
 		return
 	}
-	exec.Command("cmd", "/c", "start", "", logFile).Start()
+	exec.Command("cmd", "/c", "start", "", logf).Start()
 }

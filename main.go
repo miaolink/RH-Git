@@ -9,17 +9,6 @@ import (
 	"github.com/getlantern/systray"
 )
 
-// 部署配置:gitea 相关路径集中在此,便于按机器调整。
-const (
-	giteaExe  = `D:\git\gitea.exe`
-	giteaDir  = `D:\git`
-	giteaArgs = "web" // gitea 28.x 无子命令即启动 web 服务,显式写 web 与当前运行方式一致
-	baseURL   = "http://127.0.0.1:3000"
-	webURL    = "http://192.168.100.168:3000/"
-	logFile   = `D:\git\log\gitea.log`
-	trayLog   = `D:\git\log\rh-tray.log`
-)
-
 // version 通过 ldflags 在构建时注入,缺省为 dev。
 var version = "dev"
 
@@ -35,9 +24,13 @@ var (
 	itemStop  *systray.MenuItem
 )
 
+// cfg 运行时配置,来自 config.json(设置界面可改)。
+var cfg AppConfig
+
 func main() {
 	exePath, _ = os.Executable()
-	logTray("main: boot, version=%s, selftest=%v", version, func() string { if len(os.Args) > 1 { return os.Args[1] }; return "" }())
+	cfg = loadConfig()
+	logTray("main: boot, version=%s, cfg=%+v, selftest=%v", version, cfg, func() string { if len(os.Args) > 1 { return os.Args[1] }; return "" }())
 	iconGreen = buildIcon(true)
 	iconGray = buildIcon(false)
 
@@ -62,6 +55,7 @@ func main() {
 		systray.AddSeparator()
 		itemAuto := systray.AddMenuItemCheckbox("开机自启 Autostart", "", isAutostartEnabled())
 		systray.AddSeparator()
+		itemSettings := systray.AddMenuItem("⚙  设置 Settings", "")
 		itemAbout := systray.AddMenuItem("ℹ  关于 About", "")
 		itemQuit := systray.AddMenuItem("退出 Quit", "")
 
@@ -90,6 +84,7 @@ func main() {
 				itemAuto.Check()
 			}
 		})
+		go listen(itemSettings, func() { openSettings() })
 		go listen(itemAbout, func() {
 			flashTitle(fmt.Sprintf("RH-GiteaTray v%s", version))
 		})
@@ -164,16 +159,44 @@ func iconFor(v bool) []byte {
 	return iconGray
 }
 
+// baseHost 从 baseURL 提取 host:port 用于标题展示。
+func baseHost() string {
+	s := cfg.BaseURL
+	s = trimScheme(s)
+	if i := indexByte(s, '/'); i >= 0 {
+		s = s[:i]
+	}
+	return s
+}
+
+func trimScheme(s string) string {
+	for _, p := range []string{"http://", "https://"} {
+		if len(s) > len(p) && s[:len(p)] == p {
+			return s[len(p):]
+		}
+	}
+	return s
+}
+
+func indexByte(s string, b byte) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] == b {
+			return i
+		}
+	}
+	return -1
+}
+
 func titleText(v bool) string {
 	if v {
-		return "RH-Gitea: ● 运行中 Running  http://127.0.0.1:3000"
+		return "RH-Gitea: ● 运行中 Running  " + baseHost()
 	}
 	return "RH-Gitea: ○ 已停止 Stopped"
 }
 
 func tooltipText(v bool) string {
 	if v {
-		return "RH-Gitea 仓库服务后台 / Gitea Service Tray: 运行中 Running  http://127.0.0.1:3000"
+		return "RH-Gitea 仓库服务后台 / Gitea Service Tray: 运行中 Running  " + baseHost()
 	}
 	return "RH-Gitea 仓库服务后台 / Gitea Service Tray: 已停止 Stopped"
 }

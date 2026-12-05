@@ -19,7 +19,16 @@
 - 托盘启动时自动拉起服务,保证开机自启后服务可用
 - 退出托盘不会停止 gitea——它是后台服务,托盘只是管理入口
 
-## 部署配置
+## 设置(免改代码)
+
+托盘菜单新增"**设置 Settings**"项,点击后浏览器打开设置页,无需修改代码即可按机器调整:
+
+- gitea.exe 完整路径(不同用户安装目录不同,在此填写)
+- gitea 工作目录(app.ini 相对路径基准)
+- 启动参数
+- 健康探测地址、管理页面地址、日志文件路径
+
+配置保存在 `%APPDATA%\RH-GiteaTray\config.json`。保存后立即生效——若 gitea 路径或探测地址有变化,托盘会自动重启服务使新配置生效。首次运行会自动生成默认配置。
 
 ### Gitea 服务端下载
 
@@ -30,19 +39,19 @@
 - Windows x64 直接下载示例(以 28.4.0 为例):
   `https://dl.gitea.com/gitea/28.4.0/gitea-28.4.0-windows-amd64.exe`
 
-下载后把 `gitea.exe` 放到你机器上的固定路径,并在下方 `giteaExe` 常量中对应修改。首次启动 Gitea 需先生成 `app.ini` 配置(见 [Gitea 文档](https://docs.gitea.com/installation/install-from-binary/))。
+下载后把 `gitea.exe` 放到你机器上的固定路径,然后在设置界面填入该路径即可。首次启动 Gitea 需先生成 `app.ini` 配置(见 [Gitea 文档](https://docs.gitea.com/installation/install-from-binary/))。
 
-### 常量配置
+### 配置项
 
-全部集中在 `main.go` 顶部常量,按机器调整:
-
-| 常量 | 含义 | 当前值 |
+| 配置项 | 含义 | 默认值 |
 | --- | --- | --- |
-| `giteaExe` | gitea 可执行文件 | `D:\git\gitea.exe` |
-| `giteaDir` | gitea 工作目录(app.ini 相对路径基准) | `D:\git` |
-| `giteaArgs` | 启动参数 | `web` |
-| `baseURL` | 健康探测地址 | `http://127.0.0.1:3000` |
-| `webURL` | 菜单打开的页面地址 | `http://192.168.100.168:3000/` |
+| `gitea_exe` | gitea 可执行文件 | `D:\git\gitea.exe` |
+| `gitea_dir` | gitea 工作目录(app.ini 相对路径基准) | `D:\git` |
+| `gitea_args` | 启动参数 | `web` |
+| `base_url` | 健康探测地址 | `http://127.0.0.1:3000` |
+| `web_url` | 菜单打开的页面地址 | `http://192.168.100.168:3000/` |
+| `log_file` | gitea 日志文件路径 | `D:\git\log\gitea.log` |
+| `tray_log` | 托盘自身日志路径 | `D:\git\log\rh-tray.log` |
 
 ## 构建与运行
 
@@ -89,9 +98,11 @@ bin\RH-GiteaTray.exe --selftest
 ## 结构
 
 ```
-main.go     入口、托盘与菜单、状态轮询与可观性同步(图标/标题/提示/菜单可用性)
-gitea.go    HTTP 探活、进程启停(windows API 枚举 + 终止)、托盘日志
+main.go      入口、托盘与菜单、状态轮询与可观性同步(图标/标题/提示/菜单可用性)
+gitea.go     HTTP 探活、进程启停(windows API 枚举 + 终止)、托盘日志
+config.go    运行时配置:JSON 持久化到 %APPDATA%,默认值回退
+settings.go  设置页:本地 HTTP 服务 + 浏览器表单,保存即生效
 autostart.go 开机自启注册表读写
-icon.go     程序化生成 32x32 ICO:运行中绿色实心圆 / 停止灰色空心环
-git.ico     Gitea 官方图标,经 rsrc 生成 syso 嵌入 exe(资源管理器/任务栏图标)
+icon.go      程序化生成 32x32 ICO:运行中绿色实心圆 / 停止灰色空心环
+git.ico      Gitea 官方图标,经 rsrc 生成 syso 嵌入 exe(资源管理器/任务栏图标)
 ```
