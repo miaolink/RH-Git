@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"os/exec"
 	"strings"
@@ -11,16 +12,19 @@ import (
 // settingsMu 保护 cfg 的并发读写(设置页保存 vs 托盘轮询)。
 var settingsMu sync.Mutex
 
-// settingsAddr 设置页本地监听地址,仅本机访问。
-const settingsAddr = "127.0.0.1:18765"
+// settingsOnce 保证设置页 HTTP 服务只启动一次(多次点击设置复用)。
+var settingsOnce sync.Once
 
-// openSettings 启动设置页服务并用默认浏览器打开。
+// settingsPort 设置页实际监听端口,由系统分配(避开保留端口区间)。
+var settingsPort int
+
+// openSettings 启动设置页服务(仅一次)并用默认浏览器打开。
 func openSettings() {
-	settingsMu.Lock()
-	cfg := cfg
-	settingsMu.Unlock()
+	settingsOnce.Do(func() {
+		settingsMu.Lock()
+		cfg := cfg
+		settingsMu.Unlock()
 
-	go func() {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			serveSettingsPage(w, r, cfg)
@@ -28,12 +32,23 @@ func openSettings() {
 		mux.HandleFunc("/save", func(w http.ResponseWriter, r *http.Request) {
 			handleSave(w, r)
 		})
-		if err := http.ListenAndServe(settingsAddr, mux); err != nil {
-			logTray("openSettings: 设置页服务退出 %v", err)
-		}
-	}()
 
-	url := fmt.Sprintf("http://%s/", settingsAddr)
+		ln, err := net.Listen("tcp", "127.0.0.1:0") // 端口 0 = 系统分配可用端口
+		if err != nil {
+			logTray("openSettings: 设置页监听失败 %v", err)
+			return
+		}
+		settingsPort = ln.Addr().(*net.TCPAddr).Port
+
+		go func() {
+			if err := http.Serve(ln, mux); err != nil {
+				logTray("openSettings: 设置页服务退出 %v", err)
+			}
+		}()
+		logTray("openSettings: 设置页就绪 http://127.0.0.1:%d", settingsPort)
+	})
+
+	url := fmt.Sprintf("http://127.0.0.1:%d/", settingsPort)
 	exec.Command("cmd", "/c", "start", "", url).Start()
 }
 
@@ -119,11 +134,8 @@ document.getElementById('f').addEventListener('submit', async (e) => {
 }
 
 // handleSave 接收表单并持久化配置;路径变化时自动重启 gitea 使新配置生效。
+// 兼容 GET(浏览器表单)与 POST(前端 fetch)。
 func handleSave(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
 	q := r.URL.Query()
 
 	next := AppConfig{
