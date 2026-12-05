@@ -4,6 +4,7 @@
 [![Built with](https://img.shields.io/badge/Built%20with-Go-00ADD8?style=flat-square)](https://go.dev)
 [![Gitea](https://img.shields.io/badge/Gitea-%E2%89%A5%201.21-teal?style=flat-square)](https://gitea.com)
 [![License](LICENSE)](#license)
+[![Release](https://img.shields.io/github/v/release/miaolink/RH-Git?style=flat-square)](https://github.com/miaolink/RH-Git/releases/latest)
 
 **English** — RH-GiteaTray is a lightweight Windows tray utility that keeps a self-hosted [Gitea](https://gitea.com) instance one click away. It lives quietly in the system tray and gives you instant visibility of the service state: a green filled-circle icon means *running*, a gray hollow-ring icon means *stopped*. From the tray menu you can start / stop / restart the service, open the web UI or the log file, and toggle boot-time autostart. Health is verified by an HTTP probe against the API (more reliable than watching process names), the tray menu items enable/disable themselves according to the real state, and exiting the tray never stops Gitea — it stays up as a background service.
 
@@ -20,6 +21,19 @@
 
 ## 部署配置
 
+### Gitea 服务端下载
+
+托盘管理的是 [Gitea](https://gitea.com) 服务端,需先自行下载安装。官方下载页:
+
+- 最新版本:https://dl.gitea.com/gitea/latest/
+- 历史版本:https://dl.gitea.com/gitea/
+- Windows x64 直接下载示例(以 28.4.0 为例):
+  `https://dl.gitea.com/gitea/28.4.0/gitea-28.4.0-windows-amd64.exe`
+
+下载后把 `gitea.exe` 放到你机器上的固定路径,并在下方 `giteaExe` 常量中对应修改。首次启动 Gitea 需先生成 `app.ini` 配置(见 [Gitea 文档](https://docs.gitea.com/installation/install-from-binary/))。
+
+### 常量配置
+
 全部集中在 `main.go` 顶部常量,按机器调整:
 
 | 常量 | 含义 | 当前值 |
@@ -35,10 +49,17 @@
 ```powershell
 # 构建(自动走 goproxy.cn 镜像,产出无窗口、嵌入 git.ico 图标的 bin\RH-GiteaTray.exe)
 .\build.ps1
+.\build.ps1 1.0.0   # 指定版本号,注入到 About 菜单与启动日志
 
 # 直接运行
 bin\RH-GiteaTray.exe
 ```
+
+## 下载
+
+Releases 页面提供免安装的可执行文件:https://github.com/miaolink/RH-Git/releases/latest
+
+下载 `RH-GiteaTray.exe` 直接运行即可,无需安装。
 
 ## 开机自启
 
