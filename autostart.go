@@ -38,7 +38,11 @@ func setAutostartEnabled(on bool) error {
 		}
 		return nil
 	}
+	// 值不存在时 DeleteValue 会报错,视为已关闭即可(幂等)。
 	if err := k.DeleteValue(autostartValueName); err != nil {
+		if errors.Is(err, registry.ErrNotExist) {
+			return nil
+		}
 		return errors.New("删除自启注册表失败: " + err.Error())
 	}
 	return nil

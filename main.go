@@ -24,6 +24,10 @@ var (
 	itemStop  *systray.MenuItem
 )
 
+// autostartOn 开机自启的期望状态(不依赖菜单项被点击后自动翻转的 Checked)。
+// systray 在 Windows 上点击复选项后 Checked() 会立即翻转,因此必须自己跟踪。
+var autostartOn bool
+
 // cfg 运行时配置,来自 config.json(设置界面可改)。
 var cfg AppConfig
 
@@ -54,6 +58,7 @@ func main() {
 		itemLog := systray.AddMenuItem("📄  打开日志 Open Log", "")
 		systray.AddSeparator()
 		itemAuto := systray.AddMenuItemCheckbox("开机自启 Autostart", "", isAutostartEnabled())
+		autostartOn = isAutostartEnabled()
 		systray.AddSeparator()
 		itemSettings := systray.AddMenuItem("⚙  设置 Settings", "")
 		itemAbout := systray.AddMenuItem("ℹ  关于 About", "")
@@ -78,10 +83,16 @@ func main() {
 		go listen(itemWeb, func() { openWeb() })
 		go listen(itemLog, func() { openLogFile() })
 		go listen(itemAuto, func() {
-			if err := setAutostartEnabled(!itemAuto.Checked()); err != nil {
+			want := !autostartOn
+			if err := setAutostartEnabled(want); err != nil {
 				notifyError("设置开机自启失败 Autostart failed", err)
-			} else {
+				return
+			}
+			autostartOn = want
+			if want {
 				itemAuto.Check()
+			} else {
+				itemAuto.Uncheck()
 			}
 		})
 		go listen(itemSettings, func() { openSettings() })
