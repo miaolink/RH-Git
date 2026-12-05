@@ -72,7 +72,7 @@ Releases 页面提供免安装的可执行文件:https://github.com/miaolink/RH-
 
 ## 开机自启
 
-托盘菜单勾选"开机自启"即可,写入当前用户的 Run 键:
+托盘菜单"**开机自启已开启 Autostart: ON** / "**开机自启已关闭 Autostart: OFF**"项,点击即切换,标题实时反映当前状态。开启后写入当前用户的 Run 键:
 
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\RH-GiteaTray`
 
